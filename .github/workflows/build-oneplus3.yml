@@ -126,6 +126,41 @@ jobs:
       - name: ⚙️ Get necessary tools
         uses: ./.github/workflows/build-ready
 
+      - name: 🩹 KSU 3.18 compat (get_random_u32)
+        shell: bash
+        run: |
+          cd "$GITHUB_WORKSPACE/device_kernel"
+          F="drivers/kernelsu/kernel/kernel_includes.h"
+          [ -f "$F" ] || { echo "[!] kernel_includes.h not found"; exit 1; }
+          if grep -q 'ksu_compat_get_random_u32' "$F"; then
+            echo "[.] already patched, skip"
+            exit 0
+          fi
+          cat > /tmp/ksu318.py <<'PY'
+          import io, sys
+          p = sys.argv[1]
+          s = io.open(p, encoding='utf-8').read()
+          anchor = '#ifndef __ro_after_init'
+          if anchor not in s:
+              sys.exit('[!] anchor not found')
+          block = (
+              '/* Linux 3.18: get_random_u32() is 4.11+, old kernels only have get_random_int() */\n'
+              '#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 11, 0)\n'
+              '#include <linux/random.h>\n'
+              'static inline u32 ksu_compat_get_random_u32(void)\n'
+              '{\n'
+              '    return (u32)get_random_int();\n'
+              '}\n'
+              '#define get_random_u32() ksu_compat_get_random_u32()\n'
+              '#endif\n\n'
+          )
+          s = s.replace(anchor, block + anchor, 1)
+          io.open(p, 'w', encoding='utf-8').write(s)
+          print('[+] get_random_u32 compat inserted')
+          PY
+          python3 /tmp/ksu318.py "$F"
+          grep -n 'ksu_compat_get_random_u32' "$F" | head -5
+
       - name: 🪝 Patch Kernel of SUSFS
         uses: ./.github/workflows/patch-susfs
 
