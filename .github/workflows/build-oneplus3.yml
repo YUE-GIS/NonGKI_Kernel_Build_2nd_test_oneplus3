@@ -43,10 +43,13 @@ env:
   DEFCONFIG_FROM_BOOT: false
 
   # ===== KernelSU =====
-  # xxksu = backslashxx 版，明确支持 3.x 内核
-  KERNELSU_SOURCE: ""
-  KERNELSU_BRANCH: ""
-  KERNELSU_AUTO_GET: "true"
+  # xxKSU 原仓库 backslashxx/KernelSU 已于 2026-11-24 被作者删除（404）。
+  # 改用 rsuntk/KernelSU 的社区快照（xxKSU v3.3.1+，branch=master）。
+  # 注意：build-ready 里内置的 rsuntk 选项写死 main 分支，而该仓库只有 master，
+  # 所以这里走 manual 来源（AUTO_GET=false），URL 指向其 kernel/setup.sh。
+  KERNELSU_SOURCE: "https://raw.githubusercontent.com/rsuntk/KernelSU/refs/heads/master/kernel/setup.sh"
+  KERNELSU_BRANCH: "master"
+  KERNELSU_AUTO_GET: "false"
   # KERNELSU_AUTO_FORK 定义在 job 级 env（见 build-kernel.job.env），
   # 这样 workflow_dispatch 的 ksu_fork 输入才能覆盖它。
   KERNELSU_METHOD: "shell"
