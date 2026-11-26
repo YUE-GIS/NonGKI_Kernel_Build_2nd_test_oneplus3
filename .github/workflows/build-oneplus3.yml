@@ -130,8 +130,12 @@ jobs:
         shell: bash
         run: |
           cd "$GITHUB_WORKSPACE/device_kernel"
-          F="drivers/kernelsu/kernel/kernel_includes.h"
-          [ -f "$F" ] || { echo "[!] kernel_includes.h not found"; exit 1; }
+          F=""
+          for c in drivers/kernelsu/kernel_includes.h KernelSU/kernel/kernel_includes.h; do
+            if [ -f "$c" ]; then F="$c"; break; fi
+          done
+          [ -n "$F" ] || { echo "[!] kernel_includes.h not found"; ls -la drivers/kernelsu 2>/dev/null | head -5; exit 1; }
+          echo "[.] target: $F"
           if grep -q 'ksu_compat_get_random_u32' "$F"; then
             echo "[.] already patched, skip"
             exit 0
