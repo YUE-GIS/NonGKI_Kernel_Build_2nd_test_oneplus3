@@ -54,8 +54,8 @@ jobs:
         | OnePlus 8 | instantnoodle | 4.19 | ColorOS 15 | 15 | AnyKernel3 | BakaSU | ✅ | ❌ | ✅ | ❌ |
         | Samsung Galaxy Note10 | d1 | 4.14 | OneUI 7 | 15 | AnyKernel3 | BakaSU | ✅ | ❌ | ❌ | ❌ |
         | Samsung Galaxy Note10+ | d2s | 4.14 | OneUI 7 | 15 | AnyKernel3 | BakaSU | ✅ | ❌ | ❌ | ❌ |
-        | Smartisan R1 | trident | 4.9 | Smartisan OS | 8.1 | AnyKernel3 | xxKSU | ❌ | ❌ | ❌ | ❌ |
-        | Smartisan U3 Pro | osborn | 4.4 | LineageOS 18 | 11 | AnyKernel3 | xxKSU | ❌ | ❌ | ❌ | ❌ |
+        | Smartisan R1 | trident | 4.9 | Smartisan OS | 8.1 | AnyKernel3 | BakaSU | ❌ | ❌ | ❌ | ❌ |
+        | Smartisan U3 Pro | osborn | 4.4 | LineageOS 18 | 11 | AnyKernel3 | BakaSU | ❌ | ❌ | ❌ | ❌ |
         | Xiaomi Mi 11 | venus | 5.4 | Evolution X 11.X | 16 | AnyKernel3 | BakaSU | ✅ | ✅ | ❌ | ❌ |
         | Xiaomi Mi MIX 2S | polaris | 4.9 | Evolution X 10.X | 15 | AnyKernel3 | BakaSU | ✅ | ✅ | ✅ | ❌ |
         | Xiaomi Mi MIX 2S | polaris | 4.19 | AOSP Based | 16 | AnyKernel3 | BakaSU | ✅ | ❌ | ❌ | ❌ |
@@ -111,8 +111,8 @@ jobs:
           KSU_XXKSU_VERSION=$(cd KernelSU-xxKSU && expr $(/usr/bin/git rev-list --count HEAD) + 30000 - 82)
           git clone -b main https://github.com/rsuntk/KernelSU.git KernelSU-rsuntk
           KSU_RSUNTK_VERSION=$(cd KernelSU-rsuntk && expr $(/usr/bin/git rev-list --count HEAD) + 29971)
-          git clone -b builtin https://github.com/ShirkNeko/SukiSU-Ultra.git KernelSU-SukiSU-Ultra
-          KSU_SUKISU_ULTRA_VERSION=$(cd KernelSU-SukiSU-Ultra && expr $(/usr/bin/git rev-list --count HEAD) + 40000 - 2815)
+          git clone -b builtin https://github.com/SukiSU-Nova/SukiSU-Nova.git KernelSU-SukiSU-Nova
+          KSU_SUKISU_ULTRA_VERSION=$(cd KernelSU-SukiSU-Nova && expr $(/usr/bin/git rev-list --count HEAD) + 40000 - 2815)
           git clone -b legacy https://github.com/KernelSU-Next/KernelSU-Next.git KernelSU-Next
           KSU_NEXT_VERSION=$(cd KernelSU-Next && expr $(/usr/bin/git rev-list --count HEAD) + 30000)
           git clone -b main https://github.com/Baka-SU/BakaSU.git KernelSU-BakaSU
@@ -123,7 +123,7 @@ jobs:
           echo "$RELEASE_NOTES" >> $GITHUB_ENV
           echo "[KernelSU-xxKSU](https://github.com/backslashxx/KernelSU) Version: $KSU_XXKSU_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-rsuntk](https://github.com/rsuntk/KernelSU) Version: $KSU_RSUNTK_VERSION  " >> $GITHUB_ENV
-          echo "[KernelSU-SukiSU-Ultra](https://github.com/ShirkNeko/SukiSU-Ultra) Version: $KSU_SUKISU_ULTRA_VERSION  " >> $GITHUB_ENV
+          echo "[KernelSU-SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) Version: $KSU_SUKISU_ULTRA_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) Version: $KSU_NEXT_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-BakaSU](https://github.com/Baka-SU/BakaSU) Version: $KSU_RESUKISU_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-ReSukiSU-CI](https://github.com/cctv18/ReSukiSU_CI) Version: $KSU_RESUKISU_VERSION  " >> $GITHUB_ENV
