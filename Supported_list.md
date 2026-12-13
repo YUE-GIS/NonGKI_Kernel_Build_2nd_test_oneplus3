@@ -7,8 +7,8 @@
 | OnePlus 8 | All | instantnoodle | [4.19/toraidl/sm8250](https://github.com/toraidl/android_kernel_oneplus_sm8250) | ColorOS 15 | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ✅ | ❌ | ❌ | Stable |  
 | Samsung Galaxy Note10 | EU | d1 | [4.14/Ocin4ever/ExtremeKernel](https://github.com/Ocin4ever/ExtremeKernel) | OneUI 7 | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
 | Samsung Galaxy Note10+ | EU | d2s | [4.14/Ocin4ever/ExtremeKernel](https://github.com/Ocin4ever/ExtremeKernel) | OneUI 7 | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
-| Smartisan R1 | All | trident | [4.9/Ephemera42/SmartisanOS](https://github.com/Ephemera42/android_kernel_smartisan_sdm845) | Smartisan OS | 8.1 | AnyKernel3 | BakaSU | ❌ | Syscall | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
-| Smartisan U3 Pro | All | osborn | [4.4/anrui2032/LineageOS](https://github.com/anrui2032/android_kernel_smartisan_sdm660) | LineageOS 18 | 11 | AnyKernel3 | BakaSU | ❌ | Syscall | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
+| Smartisan R1 | All | trident | [4.9/Ephemera42/SmartisanOS](https://github.com/Ephemera42/android_kernel_smartisan_sdm845) | Smartisan OS | 8.1 | AnyKernel3 | xxKSU | ❌ | Syscall | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
+| Smartisan U3 Pro | All | osborn | [4.4/anrui2032/LineageOS](https://github.com/anrui2032/android_kernel_smartisan_sdm660) | LineageOS 18 | 11 | AnyKernel3 | xxKSU | ❌ | Syscall | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
 | Xiaomi Mi 11 | All | venus | [5.4/kamikaonashi/venus](https://github.com/kamikaonashi/kernel_xiaomi_venus) | Evolution X 11.X | 16 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ✅ | ❌ | ❌ | ❌ | Stable |  
 | Xiaomi Mi MIX 2S | All | polaris | [4.9/Evolution-X-Devices/sdm845](https://github.com/Evolution-X-Devices/kernel_xiaomi_sdm845) | Evolution X 10.X | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ✅ | ✅ | ❌ | ❌ | Stable |   
 | Xiaomi Mi MIX 2S | All | polaris | [4.19/duckyduckG/sdm845_419](https://github.com/duckyduckG/android_kernel_xiaomi_sdm845_419) | AOSP Based | 16 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
@@ -16,7 +16,6 @@
 | Xiaomi Redmi 8 | All | olive | [4.19/blazey66/sdm439-4.19](https://github.com/blazey66/android_kernel_xiaomi_sdm439-4.19) | AOSP Based | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ✅ | ✅ | ❌ | ❌ | Stable |  
 | Xiaomi Redmi K20 Pro | All | raphael | [4.14/SOVIET-ANDROID/SOVIET-STAR-OSS](https://github.com/SOVIET-ANDROID/kernel_xiaomi_raphael) | AOSP Based | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
 | Xiaomi Redmi K20 Pro | All | raphael | [4.14/Laulan56/sm8150](https://github.com/Laulan56/android_kernel_xiaomi_sm8150) | MIUI 12.5 | 11 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
-| Xiaomi Redmi K30 Ultra | All | cezanne | [4.14/HuaLiMao-AQ/AOSP](https://github.com/HuaLiMao-AQ/android_kernel_xiaomi_mt6873) | AOSP Based | 14 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ✅ | ✅ | ❌ | ❌ | Stable |  
 | Xiaomi Redmi Note 7 | CN | lavender | [4.19/pix106/southwest](https://github.com/pix106/android_kernel_xiaomi_southwest-4.19) | AOSP Based | 15 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
 | Xiaomi Redmi Note 11 Pro 5G | INT | veux | [5.4/dereference23/eplus](https://github.com/dereference23/kernel_xiaomi_sm6375) | AOSP Based | 16 | AnyKernel3 | BakaSU | ✅ | Inline | ❌ | ❌ | ❌ | ❌ | ❌ | Stable |  
 
