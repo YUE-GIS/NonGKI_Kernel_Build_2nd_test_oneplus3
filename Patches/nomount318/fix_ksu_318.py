@@ -78,6 +78,75 @@ def pick_target_header(ksu_dir):
     return None
 
 
+def patch_rexxsu_pause_machine(ksu_dir, root):
+    """Prevent master CPU preemption/migration while slave CPUs spin in IPI."""
+    p = os.path.join(ksu_dir, "downstream/pause_machine.h")
+    if not os.path.isfile(p):
+        return
+    text = open(p, encoding="utf-8", errors="replace").read()
+    marker = "/* oneplus3: keep master non-preemptible while slaves spin in IPI */"
+    if marker in text:
+        print("[.] pause_machine.h already patched, skip.")
+        return
+    old = (
+        "\tsmp_call_function(smp_hold_slaves, (void *)&ctx, false);\n"
+        "\twhile (__atomic_load_n(&ctx.entered, __ATOMIC_ACQUIRE) != other_cpus)\n"
+        "\t\tcpu_relax();\n"
+        "\n"
+        "\tresult = master_fn(master_arg);\n"
+        "\n"
+        "\t__atomic_store_n(&ctx.release, sync_free, __ATOMIC_RELEASE);\n"
+        "\twhile (__atomic_load_n(&ctx.remaining, __ATOMIC_ACQUIRE) > 0)\n"
+        "\t\tcpu_relax();\n"
+    )
+    new = (
+        "\t" + marker + "\n"
+        "\tpreempt_disable();\n"
+        "\tsmp_call_function(smp_hold_slaves, (void *)&ctx, false);\n"
+        "\twhile (__atomic_load_n(&ctx.entered, __ATOMIC_ACQUIRE) != other_cpus)\n"
+        "\t\tcpu_relax();\n"
+        "\n"
+        "\tresult = master_fn(master_arg);\n"
+        "\n"
+        "\t__atomic_store_n(&ctx.release, sync_free, __ATOMIC_RELEASE);\n"
+        "\twhile (__atomic_load_n(&ctx.remaining, __ATOMIC_ACQUIRE) > 0)\n"
+        "\t\tcpu_relax();\n"
+        "\tpreempt_enable();\n"
+    )
+    if old not in text:
+        print("[.] pause_machine.h layout changed, skip preempt guard.")
+        return
+    open(p, "w", encoding="utf-8", newline="\n").write(text.replace(old, new, 1))
+    print("[+] Patched %s: added preempt_disable/enable around IPI hold" % os.path.relpath(p, root))
+
+
+def patch_rexxsu_preinit_double_disable(ksu_dir, root):
+    """Avoid spawning two concurrent ksu_disable_preinit_branch kthreads on 3.18."""
+    p = os.path.join(ksu_dir, "preinit/preinit.c")
+    if not os.path.isfile(p):
+        return
+    text = open(p, encoding="utf-8", errors="replace").read()
+    old = (
+        '\t\tpr_info("preinit: kernel_execve: /system/bin/init with selinux_setup! \\n");\n'
+        "\n"
+        '\t\tkthread_run(ksu_disable_preinit_branch, nullptr, "kthread");\n'
+        "\t} else {"
+    )
+    new = (
+        '\t\tpr_info("preinit: kernel_execve: /system/bin/init with selinux_setup! \\n");\n'
+        "\t\t/* oneplus3: avoid duplicate kthread_run (already called below) */\n"
+        "\t} else {"
+    )
+    if "avoid duplicate kthread_run" in text:
+        print("[.] preinit.c duplicate kthread_run already fixed, skip.")
+        return
+    if old not in text:
+        print("[.] preinit.c duplicate kthread_run not present, skip.")
+        return
+    open(p, "w", encoding="utf-8", newline="\n").write(text.replace(old, new, 1))
+    print("[+] Patched %s: removed duplicate kthread_run(ksu_disable_preinit_branch)" % os.path.relpath(p, root))
+
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     ksu_name = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else "KernelSU"
@@ -89,32 +158,32 @@ def main():
     uses_fn, already_defined = scan_ksu_tree(ksu_dir)
     if already_defined:
         print("[.] get_random_u32 already shimmed in %s, skip." % os.path.relpath(ksu_dir, root))
-        return
-    if not uses_fn:
+    elif not uses_fn:
         print("[.] get_random_u32 not referenced in %s, skip." % os.path.relpath(ksu_dir, root))
-        return
-
-    target = pick_target_header(ksu_dir)
-    if not target:
-        raise SystemExit("[!] get_random_u32 is used, but no compat header found in %s" % ksu_dir)
-
-    text = open(target, encoding="utf-8").read()
-    if SHIM_MARKER in text:
-        print("[.] already patched %s, skip." % os.path.relpath(target, root))
-        return
-
-    anchor = "#ifndef __ro_after_init"
-    if anchor in text:
-        patched = text.replace(anchor, SHIM_BLOCK + anchor, 1)
     else:
-        idx = text.rfind("#endif")
-        if idx == -1:
-            patched = text + ("\n" if not text.endswith("\n") else "") + SHIM_BLOCK
-        else:
-            patched = text[:idx] + "\n" + SHIM_BLOCK + text[idx:]
+        target = pick_target_header(ksu_dir)
+        if not target:
+            raise SystemExit("[!] get_random_u32 is used, but no compat header found in %s" % ksu_dir)
 
-    open(target, "w", encoding="utf-8", newline="\n").write(patched)
-    print("[+] get_random_u32 compat inserted into %s" % os.path.relpath(target, root))
+        text = open(target, encoding="utf-8").read()
+        if SHIM_MARKER in text:
+            print("[.] already patched %s, skip." % os.path.relpath(target, root))
+        else:
+            anchor = "#ifndef __ro_after_init"
+            if anchor in text:
+                patched = text.replace(anchor, SHIM_BLOCK + anchor, 1)
+            else:
+                idx = text.rfind("#endif")
+                if idx == -1:
+                    patched = text + ("\n" if not text.endswith("\n") else "") + SHIM_BLOCK
+                else:
+                    patched = text[:idx] + "\n" + SHIM_BLOCK + text[idx:]
+
+            open(target, "w", encoding="utf-8", newline="\n").write(patched)
+            print("[+] get_random_u32 compat inserted into %s" % os.path.relpath(target, root))
+
+    patch_rexxsu_pause_machine(ksu_dir, root)
+    patch_rexxsu_preinit_double_disable(ksu_dir, root)
 
 
 if __name__ == "__main__":

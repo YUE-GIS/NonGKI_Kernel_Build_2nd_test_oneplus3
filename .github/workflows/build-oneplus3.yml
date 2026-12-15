@@ -220,6 +220,15 @@ jobs:
           [ -f "$P" ] || P="/tmp/Patches/nomount318/fix_nomount_318.py"
           python3 "$P" NoMount/kernel/src
 
+      - name: 🧯 Disable DLOAD (900E) & enforce pstore warm-reset
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/device_kernel"
+          P="$GITHUB_WORKSPACE/Patches/nomount318/disable_dload_mode.py"
+          [ -f "$P" ] || P="/tmp/Patches/nomount318/disable_dload_mode.py"
+          python3 "$P" . "arch/${KERNEL_ARCH}/configs/${DEFCONFIG_NAME}"
+
       - name: 🔇 Harden kernel fingerprints
         shell: bash
         run: |
@@ -231,6 +240,32 @@ jobs:
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
+
+      - name: ✅ Verify DLOAD=0 & pstore config
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/device_kernel"
+          grep -n "static int download_mode = 0;" drivers/power/reset/msm-poweroff.c
+          CFG="out/.config"
+          for want in \
+            "CONFIG_MSM_DLOAD_MODE=y" \
+            "# CONFIG_MSM_FORCE_WDOG_BITE_ON_PANIC is not set" \
+            "CONFIG_MSM_PRESERVE_MEM=y" \
+            "CONFIG_PANIC_TIMEOUT=5" \
+            "CONFIG_PANIC_ON_OOPS=y" \
+            "CONFIG_PANIC_ON_OOPS_VALUE=1" \
+            "CONFIG_PSTORE=y" \
+            "CONFIG_PSTORE_RAM=y" \
+            "CONFIG_PSTORE_CONSOLE=y"
+          do
+            if ! grep -Fxq "$want" "$CFG"; then
+              echo "[!] FAIL: expected '$want' in $CFG"
+              grep -E "DLOAD|WDOG_BITE|PRESERVE_MEM|PANIC_|PSTORE" "$CFG" || true
+              exit 1
+            fi
+          done
+          echo "[+] Verified msm-poweroff download_mode=0 and pstore/panic warm-reset options in $CFG"
 
       - name: 🔩 Pack Process
         uses: ./.github/workflows/pack-process
