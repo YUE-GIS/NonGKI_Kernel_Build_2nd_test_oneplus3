@@ -10,13 +10,14 @@ turning off CONFIG_MSM_DLOAD_MODE:
   with `static int download_mode = 0;` ensures:
     1. At ~1.38s probe, set_dload_mode(0) actively clears IMEM + TZ SCM/TCSR
        DLOAD flags and scm_disable_sdi() immediately disables SDI.
-    2. On panic/oops, msm_restart_prepare() evaluates `download_mode && ...`
-       to 0 (never re-arming DLOAD) and CONFIG_MSM_PRESERVE_MEM=y forces
-       PON_POWER_OFF_WARM_RESET so DRAM / console-ramoops survive.
-    3. Disabling CONFIG_MSM_FORCE_WDOG_BITE_ON_PANIC stops do_msm_restart()
-       from firing a hardware watchdog bite before warm PS_HOLD reset.
-    4. Enabling CONFIG_PANIC_ON_OOPS=y ensures early oopses cleanly panic
-       and auto-reboot (CONFIG_PANIC_TIMEOUT=5) into console-ramoops.
+    2. On panic/oops, msm_restart_prepare() runs BEFORE msm_trigger_wdog_bite(),
+       re-confirms set_dload_mode(0), sets PON_POWER_OFF_WARM_RESET
+       (CONFIG_MSM_PRESERVE_MEM=y), and flushes caches. Keeping
+       CONFIG_MSM_FORCE_WDOG_BITE_ON_PANIC=y then provides an atomic MMIO
+       hardware reset path even if SCM/PS_HOLD is wedged, without entering 900E.
+    3. Enabling CONFIG_PANIC_ON_OOPS=y, softlockup panic, and 30s hung-task
+       panic ensures silent deadlocks/lockups auto-reboot (CONFIG_PANIC_TIMEOUT=5)
+       and leave full stack traces in /sys/fs/pstore/console-ramoops.
 
 Usage: disable_dload_mode.py <kernel-root> <defconfig-path-relative-to-root>
 """
@@ -85,8 +86,8 @@ def patch_defconfig(kroot, rel_defconfig):
     desired = [
         # Keep MSM_DLOAD_MODE=y so set_dload_mode(0) + scm_disable_sdi() actively run.
         ("MSM_DLOAD_MODE", "y"),
-        # Do NOT bite hardware watchdog on panic; use warm PS_HOLD reset for ramoops.
-        ("MSM_FORCE_WDOG_BITE_ON_PANIC", None),
+        # Keep atomic MMIO WDT bite on panic (download_mode=0 + SDI disabled => warm reset).
+        ("MSM_FORCE_WDOG_BITE_ON_PANIC", "y"),
         # Preserve DRAM across warm reset + auto-reboot on oops/panic into pstore.
         ("MSM_PRESERVE_MEM", "y"),
         ("PANIC_TIMEOUT", "5"),
@@ -95,6 +96,12 @@ def patch_defconfig(kroot, rel_defconfig):
         ("PSTORE_RAM", "y"),
         ("PSTORE_CONSOLE", "y"),
         ("PSTORE_PMSG", "y"),
+        # Turn silent softlockups and >30s D-state deadlocks into panics for console-ramoops.
+        ("LOCKUP_DETECTOR", "y"),
+        ("BOOTPARAM_SOFTLOCKUP_PANIC", "y"),
+        ("DETECT_HUNG_TASK", "y"),
+        ("DEFAULT_HUNG_TASK_TIMEOUT", "30"),
+        ("BOOTPARAM_HUNG_TASK_PANIC", "y"),
     ]
 
     applied = []
@@ -103,7 +110,7 @@ def patch_defconfig(kroot, rel_defconfig):
         applied.append(line)
 
     open(def_p, "w", encoding="utf-8", newline="\n").write(text)
-    print("[+] Updated %s for warm-reset / pstore / no-900E:" % rel_defconfig)
+    print("[+] Updated %s for warm-reset / pstore / lockup-panic / no-900E:" % rel_defconfig)
     for line in applied:
         print("    %s" % line)
 
