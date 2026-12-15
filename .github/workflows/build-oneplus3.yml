@@ -167,6 +167,7 @@ jobs:
           CONFIG_IP_NF_TARGET_TTL=y
           CONFIG_IP6_NF_TARGET_HL=y
           CONFIG_NTFS_FS=y
+          CONFIG_TCP_CONG_ADVANCED=y
           CONFIG_TCP_CONG_WESTWOOD=y
           EOF
           echo "[+] Appended extra in-tree kernel options to $DEFCONFIG"
