@@ -174,7 +174,8 @@ for i in "${patch_files[@]}"; do
             if [ -n "$release_call" ]; then
                 has_buf_pid=0
                 has_outstanding=0
-                if [ -f "${BINDER_DIR}/binder_alloc.h" ] && grep -qE '[[:space:]]int[[:space:]]+pid;' "${BINDER_DIR}/binder_alloc.h"; then
+                if [ -f "${BINDER_DIR}/binder_alloc.h" ] && \
+                   awk '/^struct binder_buffer \{/,/^\};/' "${BINDER_DIR}/binder_alloc.h" | grep -qE '[[:space:]]int[[:space:]]+pid;'; then
                     has_buf_pid=1
                 fi
                 if grep -q 'proc->outstanding_txns++;' "$i"; then
