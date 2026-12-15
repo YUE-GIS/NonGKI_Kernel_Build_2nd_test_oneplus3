@@ -15,6 +15,11 @@ runs:
           cp /tmp/Patches/Rekernel/rekernel_extra.patch ./
           patch -p1 < rekernel_extra.patch || true
 
+          if [ ! -f "include/uapi/linux/android/binder.h" ] && [ -f "drivers/staging/android/uapi/binder.h" ] && [ -f "drivers/net/rekernel/rekernel_binder.c" ]; then
+            sed -i 's|<uapi/linux/android/binder.h>|"../../staging/android/uapi/binder.h"|' drivers/net/rekernel/rekernel_binder.c
+            echo "[+] Adapted rekernel_binder.c include path for staging binder.h (3.18)."
+          fi
+
           echo "CONFIG_REKERNEL=y" >> ./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}
           echo "CONFIG_REKERNEL_GENL=y" >> ./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}
 

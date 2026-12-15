@@ -97,8 +97,10 @@ env:
   PACK_METHOD: "MKBOOTIMG"
   PACK_KMODULES: "false"
 
-  # ===== Optional features (全部关闭) =====
-  REKERNEL_ENABLE: "false"
+  # ===== Optional features =====
+  REKERNEL_ENABLE: "true"
+  WIREGUARD_ENABLE: "true"
+  AUTO_SYNC_STOCK_BANNER: "true"
   DROIDSPACES_ENABLE: "false"
   NOMOUNT_ENABLE: "true"
   KPM_ENABLE: "false"
@@ -155,9 +157,32 @@ jobs:
         uses: ./.github/workflows/patch-no-kprobe
 
       - name: 🪛 Extra Kernel Options
+        shell: bash
         run: |
+          set -euo pipefail
           cd "$GITHUB_WORKSPACE/device_kernel"
-          # Nothing
+          DEFCONFIG="arch/${KERNEL_ARCH}/configs/${DEFCONFIG_NAME}"
+          cat >> "$DEFCONFIG" <<'EOF'
+          # Extra 3.18 in-tree features (TTL/HL target, NTFS read, Westwood TCP)
+          CONFIG_IP_NF_TARGET_TTL=y
+          CONFIG_IP6_NF_TARGET_HL=y
+          CONFIG_NTFS_FS=y
+          CONFIG_TCP_CONG_WESTWOOD=y
+          EOF
+          echo "[+] Appended extra in-tree kernel options to $DEFCONFIG"
+
+      - name: 🔐 Patch Kernel of WireGuard
+        if: env.WIREGUARD_ENABLE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/device_kernel"
+          if [ ! -d "net/wireguard" ]; then
+            git clone --depth=1 https://github.com/WireGuard/wireguard-linux-compat.git wireguard-compat
+            bash wireguard-compat/kernel-tree-scripts/jury-rig.sh .
+          fi
+          echo "CONFIG_WIREGUARD=y" >> "arch/${KERNEL_ARCH}/configs/${DEFCONFIG_NAME}"
+          echo "[+] Patched WireGuard (wireguard-linux-compat) successfully."
 
       - name: 🧰 Patch Kernel of Re:Kernel
         uses: ./.github/workflows/patch-rekernel
@@ -215,17 +240,19 @@ jobs:
           set -euo pipefail
           FORK="$KERNELSU_AUTO_FORK"
           KROOT="$GITHUB_WORKSPACE/device_kernel"
-          # 版本溯源。NoMount / KernelSU / fgetpriority 都跟分支走、不锁版本，
+          # 版本溯源。NoMount / KernelSU / fgetpriority / WireGuard 都跟分支走、不锁版本，
           # 每次构建取到的代码可能不同，必须把版本记进日志和产物名。
           rev() { git -C "$1" rev-parse --short=7 HEAD 2>/dev/null || echo unknown; }
           NM_REV=$(rev "$KROOT/NoMount")
           KSU_REV=$(rev "$KROOT/${KERNELSU_NAME:-KernelSU}")
           FGP_REV=$(rev "$KROOT/fgetpriority")
+          WG_REV=$(rev "$KROOT/wireguard-compat")
           KRN_REV=$(rev "$KROOT")
           echo "[.] kernel       : $KRN_REV"
           echo "[.] KernelSU     : $KSU_REV (${KERNELSU_NAME:-KernelSU})"
           echo "[.] NoMount      : $NM_REV"
           echo "[.] fgetpriority : $FGP_REV"
+          echo "[.] WireGuard    : $WG_REV"
           echo "[.] fork         : $FORK"
           if [ -z "${PACK_NAME:-}" ]; then
             echo "[!] PACK_NAME is empty"; exit 1

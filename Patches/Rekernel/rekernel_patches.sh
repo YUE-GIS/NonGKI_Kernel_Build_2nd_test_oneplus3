@@ -8,11 +8,16 @@
 
 set -euo pipefail
 
+BINDER_DIR="drivers/android"
+if [ ! -f "drivers/android/binder.c" ] && [ -f "drivers/staging/android/binder.c" ]; then
+    BINDER_DIR="drivers/staging/android"
+fi
+
 patch_files=(
     drivers/net/Kconfig
     drivers/net/Makefile
-    drivers/android/binder.c
-    drivers/android/binder_alloc.c
+    "${BINDER_DIR}/binder.c"
+    "${BINDER_DIR}/binder_alloc.c"
     kernel/signal.c
 )
 
@@ -25,8 +30,8 @@ fi
 for i in "${patch_files[@]}"; do
 
     if [ ! -f "$i" ]; then
-        if [ "$i" = "drivers/android/binder_alloc.c" ]; then
-            echo "Info: $i not present (3.18/4.4 binder handled in drivers/android/binder.c)"
+        if [ "$i" = "${BINDER_DIR}/binder_alloc.c" ]; then
+            echo "Info: $i not present (3.18/4.4 binder handled in ${BINDER_DIR}/binder.c)"
             continue
         fi
         echo "Error: $i not found" >&2
@@ -65,7 +70,7 @@ for i in "${patch_files[@]}"; do
         ;;
 
     ## android/binder.c
-    drivers/android/binder.c)
+    drivers/android/binder.c|drivers/staging/android/binder.c)
         if grep -q '#include "binder_trace.h"' "$i"; then
             inc_anchor='#include "binder_trace.h"'
         elif grep -q '#include <linux/spinlock.h>' "$i"; then
@@ -103,7 +108,7 @@ for i in "${patch_files[@]}"; do
         END { if (!done) exit 2 }
         ' "$i" > "${i}.tmp" && mv "${i}.tmp" "$i"
 
-        if [ ! -f "drivers/android/binder_alloc.c" ]; then
+        if [ ! -f "${BINDER_DIR}/binder_alloc.c" ]; then
             awk '
             { lines[NR] = $0 }
             END {
@@ -169,7 +174,7 @@ for i in "${patch_files[@]}"; do
             if [ -n "$release_call" ]; then
                 has_buf_pid=0
                 has_outstanding=0
-                if [ -f "drivers/android/binder_alloc.h" ] && grep -qE '[[:space:]]int[[:space:]]+pid;' "drivers/android/binder_alloc.h"; then
+                if [ -f "${BINDER_DIR}/binder_alloc.h" ] && grep -qE '[[:space:]]int[[:space:]]+pid;' "${BINDER_DIR}/binder_alloc.h"; then
                     has_buf_pid=1
                 fi
                 if grep -q 'proc->outstanding_txns++;' "$i"; then
@@ -302,7 +307,7 @@ for i in "${patch_files[@]}"; do
         ;;
 
     ## android/binder_alloc.c
-    drivers/android/binder_alloc.c)
+    drivers/android/binder_alloc.c|drivers/staging/android/binder_alloc.c)
         awk '
         {
             print
