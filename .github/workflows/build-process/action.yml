@@ -154,11 +154,17 @@ runs:
             echo "===================="
             echo "=Execute GCC Build ="
             echo "===================="
+            local gcc_cc=()
+            if command -v ccache >/dev/null 2>&1; then
+              gcc_cc=(CC="ccache ${CROSS_COMPILE:-}gcc")
+            fi
             if [[ "${BASEBAND_GUARD_ENABLE:-}" == "true" ]]; then
-              make -j"$(nproc --all)" O=out ARCH="$KERNEL_ARCH" security/selinux/
+              # shellcheck disable=SC2086
+              make -j"$(nproc --all)" "${gcc_cc[@]}" ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} O=out ARCH="$KERNEL_ARCH" security/selinux/
               echo "[+] Pre-built SELinux done."
             fi
-            make -j"$(nproc --all)" O=out ARCH="$KERNEL_ARCH" 2>&1 | tee error.log
+            # shellcheck disable=SC2086
+            make -j"$(nproc --all)" "${gcc_cc[@]}" ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} O=out ARCH="$KERNEL_ARCH" 2>&1 | tee error.log
           fi
         }
 

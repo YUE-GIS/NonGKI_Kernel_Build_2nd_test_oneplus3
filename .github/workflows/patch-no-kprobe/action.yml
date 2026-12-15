@@ -62,7 +62,7 @@ runs:
 
             echo "[+] Removed write_op, sel_handle_status_ops, security_dump_masked_av, context_struct_compute_av and inode_doinit_with_dentry static state."
 
-            if [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 15 ]; then
+            if [ "$FIRST_VERSION" -lt 4 ] || { [ "$FIRST_VERSION" -eq 4 ] && [ "$SECOND_VERSION" -lt 15 ]; }; then
                 if grep -q "sel_mutex" "security/selinux/selinuxfs.c" >/dev/null 2>&1; then
                     sed -i 's/^static DEFINE_MUTEX(sel_mutex)/DEFINE_MUTEX(sel_mutex)/' security/selinux/selinuxfs.c
                     echo "[+] Removed sel_mutex static state."
@@ -88,8 +88,8 @@ runs:
                 fi
             fi
 
-            if [ "$FIRST_VERSION" -lt 4 ] && [ "$SECOND_VERSION" -lt 19 ]; then
-                if grep -q "selinux_status_page" "security/selinux/hooks.c" >/dev/null 2>&1; then
+            if [ "$FIRST_VERSION" -lt 4 ]; then
+                if grep -q "selinux_ops" "security/selinux/hooks.c" >/dev/null 2>&1; then
                     sed -i 's/^static struct security_operations selinux_ops/struct security_operations selinux_ops/' security/selinux/hooks.c
                     echo "[+] Removed selinux_ops static state."
 

@@ -18,8 +18,9 @@ on:
         type: boolean
         default: true
 
-  schedule:
-    - cron: '0 3 * * 3'
+  # Disabled in this OnePlus 3 fork so weekly runs don't build 18 unrelated upstream devices.
+  # schedule:
+  #   - cron: '0 3 * * 3'
 
 jobs:
   build-kernel:

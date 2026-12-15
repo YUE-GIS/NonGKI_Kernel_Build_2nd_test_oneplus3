@@ -107,6 +107,10 @@ runs:
         }
 
         build_coccinelle() {
+          if [ "${DROIDSPACES_ENABLE:-}" != "true" ]; then
+            echo "[-] Droidspaces disabled, skipping Coccinelle build."
+            return 0
+          fi
           echo "::group::[+] Starting build coccinelle..."
           $SUDO apt install -y pkg-config ocaml-nox ocaml-findlib autoconf libpcre3-dev python3-dev menhir libparmap-ocaml-dev libpcre-ocaml-dev
           "$CURLX" "https://github.com/coccinelle/coccinelle/archive/refs/tags/1.3.0.tar.gz" "coccinelle.tar.gz"
@@ -300,9 +304,33 @@ runs:
         path: clang-custom
         key: ${{ steps.clang-key.outputs.key }}
 
+    - name: Compute GCC Cache Key
+      if: env.CACHE_GCC == 'true' && env.GCC_GNU != 'true' && env.GCC_64_SOURCE != '' && env.GCC_32_SOURCE != ''
+      id: gcc-key
+      shell: bash
+      run: |
+        set -euo pipefail
+        URL_HASH=$(printf '%s|%s' "$GCC_64_SOURCE" "$GCC_32_SOURCE" | sha256sum | cut -c1-16)
+        REV64=$(git ls-remote "$GCC_64_SOURCE" "refs/heads/${GCC_64_BRANCH:-HEAD}" "refs/tags/${GCC_64_BRANCH:-HEAD}" 2>/dev/null \
+          | awk 'NR==1 { print substr($1, 1, 12) }' || true)
+        REV32=$(git ls-remote "$GCC_32_SOURCE" "refs/heads/${GCC_32_BRANCH:-HEAD}" "refs/tags/${GCC_32_BRANCH:-HEAD}" 2>/dev/null \
+          | awk 'NR==1 { print substr($1, 1, 12) }' || true)
+        echo "key=gcc-${URL_HASH}-${REV64:-${GCC_64_BRANCH:-static}}-${REV32:-${GCC_32_BRANCH:-static}}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache GCC Toolchains
+      if: env.CACHE_GCC == 'true' && env.GCC_GNU != 'true' && env.GCC_64_SOURCE != '' && env.GCC_32_SOURCE != ''
+      id: cache-gcc
+      uses: actions/cache@v5
+      with:
+        path: |
+          gcc-64
+          gcc-32
+        key: ${{ steps.gcc-key.outputs.key }}
+
     - name: Set Compile Environment
       env:
         CLANG_CACHE_HIT: ${{ steps.cache-clang.outputs.cache-hit }}
+        GCC_CACHE_HIT: ${{ steps.cache-gcc.outputs.cache-hit }}
       shell: bash
       run: |
         set -euo pipefail
@@ -379,14 +407,18 @@ runs:
         elif [[ -z "${GCC_64_SOURCE:-}" && -z "${GCC_32_SOURCE:-}" ]]; then
           echo "[-] GCC is not configured, skipped."
         elif [[ -n "${GCC_64_SOURCE:-}" && -n "${GCC_32_SOURCE:-}" ]]; then
-          echo "::group::[+] Getting GCC 64..."
-          fetch_toolchain "$GCC_64_SOURCE" "${GCC_64_BRANCH:-}" "gcc-64"
-          echo "::endgroup::"
-          bash found_gcc.sh GCC_64
+          if [[ "${GCC_CACHE_HIT:-}" == "true" && -d "gcc-64/bin" && -d "gcc-32/bin" ]]; then
+            echo "[+] Restored GCC 64/32 from cache, skipping download."
+          else
+            echo "::group::[+] Getting GCC 64..."
+            fetch_toolchain "$GCC_64_SOURCE" "${GCC_64_BRANCH:-}" "gcc-64"
+            echo "::endgroup::"
 
-          echo "::group::[+] Getting GCC 32..."
-          fetch_toolchain "$GCC_32_SOURCE" "${GCC_32_BRANCH:-}" "gcc-32"
-          echo "::endgroup::"
+            echo "::group::[+] Getting GCC 32..."
+            fetch_toolchain "$GCC_32_SOURCE" "${GCC_32_BRANCH:-}" "gcc-32"
+            echo "::endgroup::"
+          fi
+          bash found_gcc.sh GCC_64
           bash found_gcc.sh GCC_32
         fi
 

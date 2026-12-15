@@ -23,6 +23,10 @@ KERNEL_VERSION=$(head -n 3 Makefile | grep -E 'VERSION|PATCHLEVEL' | awk '{print
 FIRST_VERSION=$(echo "$KERNEL_VERSION" | awk -F '.' '{print $1}')
 SECOND_VERSION=$(echo "$KERNEL_VERSION" | awk -F '.' '{print $2}')
 
+kver_lt() {
+    [ "${FIRST_VERSION:-0}" -lt "$1" ] || { [ "${FIRST_VERSION:-0}" -eq "$1" ] && [ "${SECOND_VERSION:-0}" -lt "$2" ]; }
+}
+
 echo "Current syscall patch version:$PATCH_LEVEL"
 
 for i in "${patch_files[@]}"; do
@@ -61,7 +65,7 @@ for i in "${patch_files[@]}"; do
         ;;
     ## open.c
     fs/open.c)
-        if [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 19 ]; then
+        if kver_lt 4 19; then
             sed -i '/^SYSCALL_DEFINE3(faccessat, int, dfd, const char __user \*, filename, int, mode)/i\#ifdef CONFIG_KSU\n__attribute__((hot))\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user,\n\t\t\t\tint *mode, int *flags);\n#endif\n' fs/open.c
             sed -i '/if (mode & ~S_IRWXO)/i \#ifdef CONFIG_KSU\n\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);\n#endif' fs/open.c
         else
@@ -91,7 +95,7 @@ for i in "${patch_files[@]}"; do
             if grep -rq --include="*.c" --include="*.h" "ksu_init_rc_hook" "drivers/kernelsu/" >/dev/null 2>&1; then
                 sed -i '/SYSCALL_DEFINE3(read, unsigned int, fd, char __user \*, buf, size_t, count)/i\#ifdef CONFIG_KSU\nextern bool ksu_init_rc_hook __read_mostly;\nextern __attribute__((cold)) int ksu_handle_sys_read(unsigned int fd,\n\t\t\t\tchar __user **buf_ptr, size_t *count_ptr);\n#endif\n' fs/read_write.c
 
-                if [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 19 ]; then
+                if kver_lt 4 19; then
                     sed -i '0,/if (f\.file) {/{s/if (f\.file) {/\n#ifdef CONFIG_KSU\n\tif (unlikely(ksu_init_rc_hook))\n\t\tksu_handle_sys_read(fd, \&buf, \&count);\n#endif\n\tif (f.file) {/}' fs/read_write.c
                 else
                     sed -i '/return ksys_read(fd, buf, count);/i\#ifdef CONFIG_KSU\n\tif (unlikely(ksu_init_rc_hook))\n\t\tksu_handle_sys_read(fd, &buf, &count);\n#endif' fs/read_write.c
@@ -99,7 +103,7 @@ for i in "${patch_files[@]}"; do
             else
                 sed -i '/SYSCALL_DEFINE3(read, unsigned int, fd, char __user \*, buf, size_t, count)/i\#ifdef CONFIG_KSU\nextern bool ksu_vfs_read_hook __read_mostly;\nextern __attribute__((cold)) int ksu_handle_sys_read(unsigned int fd,\n\t\t\t\tchar __user **buf_ptr, size_t *count_ptr);\n#endif\n' fs/read_write.c
 
-                if [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 19 ]; then
+                if kver_lt 4 19; then
                     sed -i '0,/if (f\.file) {/{s/if (f\.file) {/\n#ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_sys_read(fd, \&buf, \&count);\n#endif\n\tif (f.file) {/}' fs/read_write.c
                 else
                     sed -i '/return ksys_read(fd, buf, count);/i\#ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_sys_read(fd, &buf, &count);\n#endif' fs/read_write.c
@@ -169,7 +173,7 @@ for i in "${patch_files[@]}"; do
             echo "[+] Code in here:"
             grep -n "throne_tracker" "fs/namei.c"
             echo "[-] End of file."
-        elif [ "$FIRST_VERSION" -lt 4 ] && [ "$SECOND_VERSION" -lt 19 ]; then
+        elif kver_lt 4 0; then
             sed -i '/if (unlikely(err)) {/a \#ifdef CONFIG_KSU\n\t\tif (unlikely(strstr(current->comm, "throne_tracker"))) {\n\t\t\terr = -ENOENT;\n\t\t\tgoto out_err;\n\t\t}\n#endif' fs/namei.c
 
             if grep -q "throne_tracker" "fs/namei.c"; then
@@ -214,7 +218,7 @@ for i in "${patch_files[@]}"; do
     # security/ changes
     ## security.c
     security/security.c)
-        if [ "$FIRST_VERSION" -lt 4 ] && [ "$SECOND_VERSION" -lt 19 ] && ! grep -rq --include="*.c" --include="*.h" "ksu_inode_rename" "drivers/kernelsu/" >/dev/null 2>&1; then
+        if kver_lt 4 0 && ! grep -rq --include="*.c" --include="*.h" "ksu_inode_rename" "drivers/kernelsu/" >/dev/null 2>&1; then
             if grep -rq --include="*.c" --include="*.h" "sys_read" "drivers/kernelsu/" >/dev/null 2>&1; then
                 echo "[+] Checked sys_read existed in KernelSU!"
 
@@ -253,7 +257,7 @@ for i in "${patch_files[@]}"; do
     security/selinux/hooks.c)
         if grep -q "security_secid_to_secctx" "security/selinux/hooks.c" >/dev/null 2>&1; then
             echo "[-] Detected security_secid_to_secctx existed, security/selinux/hooks.c Patched!"
-        elif [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 10 ]; then
+        elif kver_lt 4 10; then
             sed -i '/int nnp = (bprm->unsafe & LSM_UNSAFE_NO_NEW_PRIVS);/i\#ifdef CONFIG_KSU\n    static u32 ksu_sid;\n    char *secdata;\n#endif' security/selinux/hooks.c
             sed -i '/if (!nnp && !nosuid)/i\#ifdef CONFIG_KSU\n    int error;\n    u32 seclen;\n#endif' security/selinux/hooks.c
             sed -i '/return 0; \/\* No change in credentials \*\//a\\n#ifdef CONFIG_KSU\n    if (!ksu_sid)\n        security_secctx_to_secid("u:r:su:s0", strlen("u:r:su:s0"), &ksu_sid);\n\n    error = security_secid_to_secctx(old_tsec->sid, &secdata, &seclen);\n    if (!error) {\n        rc = strcmp("u:r:init:s0", secdata);\n        security_release_secctx(secdata, seclen);\n        if (rc == 0 && new_tsec->sid == ksu_sid)\n            return 0;\n    }\n#endif' security/selinux/hooks.c
@@ -270,7 +274,7 @@ for i in "${patch_files[@]}"; do
             echo "[-] Kernel needn't selinux fix, Skipped."
         fi
 
-        if [ "$FIRST_VERSION" -lt 4 ] && [ "$SECOND_VERSION" -lt 19 ]; then
+        if kver_lt 4 0; then
             sed -i 's/static struct security_operations selinux_ops/struct security_operations selinux_ops/' security/selinux/hooks.c
 
             if grep -q "^struct security_operations selinux_ops" "security/selinux/hooks.c"; then
@@ -287,10 +291,10 @@ for i in "${patch_files[@]}"; do
         fi
 
         if grep -rq --include="*.c" --include="*.h" "ksu_hide_setprocattr" "drivers/kernelsu/" && ! grep -rq --include="*.c" --include="*.h" "ksu_inode_rename" "drivers/kernelsu/" >/dev/null 2>&1; then
-            if [ "$FIRST_VERSION" -lt 4 ] && [ "$SECOND_VERSION" -lt 19 ]; then
+            if kver_lt 4 0; then
                 echo "[-] Kernel could not hook ksu_hide_setprocattr, Skipped."
 
-            elif [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 10 ]; then
+            elif kver_lt 4 10; then
                 sed -i '/static int selinux_setprocattr(struct task_struct \*p,/i\#ifdef CONFIG_KSU\nextern int ksu_hide_setprocattr(const char *name, void *value, size_t size);\n#endif\n' security/selinux/hooks.c
             else
                 sed -i '/static int selinux_setprocattr(const char \*name, void \*value, size_t size)/i\#ifdef CONFIG_KSU\nextern int ksu_hide_setprocattr(const char *name, void *value, size_t size);\n#endif\n' security/selinux/hooks.c
@@ -323,7 +327,7 @@ for i in "${patch_files[@]}"; do
         if grep -q "selinux_state" "security/selinux/include/security.h" >/dev/null 2>&1; then
             echo "[-] Kernel needn't selinux_state fix, Skipped."
 
-        elif [ "$FIRST_VERSION" -lt 5 ] && [ "$SECOND_VERSION" -lt 15 ]; then
+        elif kver_lt 4 15; then
             sed -i 's/static DEFINE_RWLOCK(policy_rwlock);/DEFINE_RWLOCK(policy_rwlock);/' security/selinux/ss/services.c
 
             if grep -q "^DEFINE_RWLOCK(policy_rwlock);" "security/selinux/ss/services.c"; then
@@ -419,7 +423,7 @@ done
 #
 # 现象：root 身份 `ls -l /system/bin/su`、`stat /system/bin/su` 直接
 # SIGSEGV(139) 且无任何输出；faccessat（test -e）因为栈布局不同可能侥幸不崩。
-if [ "${FIRST_VERSION:-0}" -lt 4 ] || { [ "${FIRST_VERSION:-0}" -eq 4 ] && [ "${SECOND_VERSION:-0}" -lt 4 ]; }; then
+if kver_lt 4 4; then
     KSU_UTIL=""
     for p in KernelSU/kernel/include/util.h drivers/kernelsu/include/util.h; do
         if [ -f "$p" ]; then KSU_UTIL="$p"; break; fi

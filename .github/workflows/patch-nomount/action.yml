@@ -7,6 +7,10 @@ inputs:
     description: 'URL of NoMount kernel/setup.sh'
     required: false
     default: 'https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/master/kernel/setup.sh'
+  setup_ref:
+    description: 'Optional NoMount commit SHA, tag, or branch passed to setup.sh'
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -14,10 +18,18 @@ runs:
       - name: Patch NoMount
         if: env.NOMOUNT_ENABLE == 'true'
         shell: bash
+        env:
+          SETUP_SCRIPT_URL: ${{ inputs.setup_script_url }}
+          SETUP_REF: ${{ inputs.setup_ref }}
         run: |
-          cd $GITHUB_WORKSPACE/device_kernel/
-          curl -fsSL "${{ inputs.setup_script_url }}" | bash -s
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/device_kernel/"
+          if [ -n "$SETUP_REF" ]; then
+            curl -fsSL "$SETUP_SCRIPT_URL" | bash -s -- "$SETUP_REF"
+          else
+            curl -fsSL "$SETUP_SCRIPT_URL" | bash -s
+          fi
 
-          echo "CONFIG_NOMOUNT=y" >> ./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}
+          echo "CONFIG_NOMOUNT=y" >> "./arch/${KERNEL_ARCH}/configs/${DEFCONFIG_NAME}"
 
           echo "[+] Patched NoMount for your kernel successfully."

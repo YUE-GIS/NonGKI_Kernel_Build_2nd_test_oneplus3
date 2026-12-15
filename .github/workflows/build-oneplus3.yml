@@ -1,11 +1,25 @@
 name: Build OnePlus 3
 
+permissions:
+  contents: read
+
 on:
   workflow_call:
   workflow_dispatch:
     inputs:
       ksu_fork:
-        description: "KernelSU fork to build: xxksu | rsuntk | sukisu | next | bakasu. Leave empty to use the default (xxksu)."
+        description: "KernelSU fork to build (default: xxksu)"
+        required: false
+        default: "xxksu"
+        type: choice
+        options:
+          - xxksu
+          - rsuntk
+          - sukisu
+          - next
+          - bakasu
+      nomount_ref:
+        description: "Optional NoMount commit/tag/branch to pin (empty = fork default branch)"
         required: false
         default: ""
         type: string
@@ -23,7 +37,7 @@ env:
 
   # 3.18 内核用 GCC 4.9，不用 Clang
   CUSTOM_CMDS: ""
-  EXTRA_CMDS: "ARCH=arm64 SUBARCH=arm64"
+  EXTRA_CMDS: "SUBARCH=arm64"
 
   KERNEL_SOURCE: "https://github.com/LineageOS/android_kernel_oneplus_msm8996.git"
   KERNEL_BRANCH: "lineage-18.1"
@@ -31,6 +45,7 @@ env:
   CLANG_SOURCE: ""
   CLANG_BRANCH: ""
 
+  CACHE_GCC: "true"
   GCC_GNU: false
   GCC_64_SOURCE: "https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git"
   GCC_64_BRANCH: "lineage-19.1"
@@ -43,14 +58,12 @@ env:
   DEFCONFIG_FROM_BOOT: false
 
   # ===== KernelSU =====
-  # 对齐上游 JackA1ltman/NonGKI_Kernel_Build_2nd：xxksu 选项现指向
-  # RexxSU/KernelSU@rebase（backslashxx/KernelSU 删库后的代码存档 + 继续修）。
-  # 本 fork 的 build-ready 里 xxksu 表还指向已 404 的 backslashxx，
-  # 所以继续走 manual 来源（AUTO_GET=false），URL 指向 RexxSU rebase 的 setup.sh。
-  KERNELSU_SOURCE: "https://raw.githubusercontent.com/RexxSU/KernelSU/refs/heads/rebase/kernel/setup.sh"
-  KERNELSU_BRANCH: "rebase"
-  KERNELSU_AUTO_GET: "false"
-  # KERNELSU_AUTO_FORK 定义在 job 级 env（见 build-kernel.job.env），
+  # build-ready 已对齐上游：xxksu 指向 RexxSU/KernelSU@rebase。
+  # 开启 AUTO_GET 后，workflow_dispatch 的 ksu_fork 输入才能真正切换 KSU 分支。
+  KERNELSU_SOURCE: ""
+  KERNELSU_BRANCH: ""
+  KERNELSU_AUTO_GET: "true"
+  # KERNELSU_AUTO_FORK 定义在 job 级 env（见 build-kernel.env），
   # 这样 workflow_dispatch 的 ksu_fork 输入才能覆盖它。
   KERNELSU_METHOD: "shell"
 
@@ -108,7 +121,7 @@ jobs:
     name: Build OnePlus 3 Kernel
     runs-on: ubuntu-24.04
     env:
-      # 分 KSU 分支编译：dispatch 时填 ksu_fork 覆盖，留空则用 xxksu。
+      # 分 KSU 分支编译：dispatch 时选 ksu_fork 覆盖，workflow_call 时默认 xxksu。
       # 注意：换分支后 CONFIG_KSU_NOPRINTK 可能不存在（只有 xxksu 有），
       # harden_kernel.py 会告警并跳过，不会让构建失败。
       KERNELSU_AUTO_FORK: ${{ github.event.inputs.ksu_fork || 'xxksu' }}
@@ -129,41 +142,11 @@ jobs:
       - name: 🩹 KSU 3.18 compat (get_random_u32)
         shell: bash
         run: |
+          set -euo pipefail
           cd "$GITHUB_WORKSPACE/device_kernel"
-          F=""
-          for c in drivers/kernelsu/kernel_includes.h KernelSU/kernel/kernel_includes.h; do
-            if [ -f "$c" ]; then F="$c"; break; fi
-          done
-          [ -n "$F" ] || { echo "[!] kernel_includes.h not found"; ls -la drivers/kernelsu 2>/dev/null | head -5; exit 1; }
-          echo "[.] target: $F"
-          if grep -q 'ksu_compat_get_random_u32' "$F"; then
-            echo "[.] already patched, skip"
-            exit 0
-          fi
-          cat > /tmp/ksu318.py <<'PY'
-          import io, sys
-          p = sys.argv[1]
-          s = io.open(p, encoding='utf-8').read()
-          anchor = '#ifndef __ro_after_init'
-          if anchor not in s:
-              sys.exit('[!] anchor not found')
-          block = (
-              '/* Linux 3.18: get_random_u32() is 4.11+, old kernels only have get_random_int() */\n'
-              '#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 11, 0)\n'
-              '#include <linux/random.h>\n'
-              'static inline u32 ksu_compat_get_random_u32(void)\n'
-              '{\n'
-              '    return (u32)get_random_int();\n'
-              '}\n'
-              '#define get_random_u32() ksu_compat_get_random_u32()\n'
-              '#endif\n\n'
-          )
-          s = s.replace(anchor, block + anchor, 1)
-          io.open(p, 'w', encoding='utf-8').write(s)
-          print('[+] get_random_u32 compat inserted')
-          PY
-          python3 /tmp/ksu318.py "$F"
-          grep -n 'ksu_compat_get_random_u32' "$F" | head -5
+          P="$GITHUB_WORKSPACE/Patches/nomount318/fix_ksu_318.py"
+          [ -f "$P" ] || P="/tmp/Patches/nomount318/fix_ksu_318.py"
+          python3 "$P" . "${KERNELSU_NAME:-KernelSU}"
 
       - name: 🪝 Patch Kernel of SUSFS
         uses: ./.github/workflows/patch-susfs
@@ -173,7 +156,7 @@ jobs:
 
       - name: 🪛 Extra Kernel Options
         run: |
-          cd $GITHUB_WORKSPACE/device_kernel
+          cd "$GITHUB_WORKSPACE/device_kernel"
           # Nothing
 
       - name: 🧰 Patch Kernel of Re:Kernel
@@ -190,6 +173,7 @@ jobs:
         with:
           # Linux 3.18 compat lives in our NoMount fork's dev branch.
           setup_script_url: https://raw.githubusercontent.com/YUE-GIS/nomount_test_oneplus3/refs/heads/dev/kernel/setup.sh
+          setup_ref: ${{ github.event.inputs.nomount_ref || '' }}
 
       - name: ⛔ Patch Kernel of fgetpriority
         uses: ./.github/workflows/patch-fgetpriority
@@ -204,6 +188,7 @@ jobs:
         if: env.NOMOUNT_ENABLE == 'true'
         shell: bash
         run: |
+          set -euo pipefail
           cd "$GITHUB_WORKSPACE/device_kernel"
           P="$GITHUB_WORKSPACE/Patches/nomount318/fix_nomount_318.py"
           [ -f "$P" ] || P="/tmp/Patches/nomount318/fix_nomount_318.py"
@@ -212,10 +197,11 @@ jobs:
       - name: 🔇 Harden kernel fingerprints
         shell: bash
         run: |
+          set -euo pipefail
           cd "$GITHUB_WORKSPACE/device_kernel"
           P="$GITHUB_WORKSPACE/Patches/nomount318/harden_kernel.py"
           [ -f "$P" ] || P="/tmp/Patches/nomount318/harden_kernel.py"
-          python3 "$P" . "arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}"
+          python3 "$P" . "arch/${KERNEL_ARCH}/configs/${DEFCONFIG_NAME}" "$GITHUB_WORKSPACE/boot_source_${DEVICE_NAME}.img"
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
@@ -226,19 +212,22 @@ jobs:
       - name: 🧭 Tag artifact with KSU fork
         shell: bash
         run: |
-          FORK="${{ env.KERNELSU_AUTO_FORK }}"
+          set -euo pipefail
+          FORK="$KERNELSU_AUTO_FORK"
           KROOT="$GITHUB_WORKSPACE/device_kernel"
-          # 版本溯源。NoMount / KernelSU 都跟分支走、不锁版本，
+          # 版本溯源。NoMount / KernelSU / fgetpriority 都跟分支走、不锁版本，
           # 每次构建取到的代码可能不同，必须把版本记进日志和产物名。
           rev() { git -C "$1" rev-parse --short=7 HEAD 2>/dev/null || echo unknown; }
           NM_REV=$(rev "$KROOT/NoMount")
-          KSU_REV=$(rev "$KROOT/KernelSU")
+          KSU_REV=$(rev "$KROOT/${KERNELSU_NAME:-KernelSU}")
+          FGP_REV=$(rev "$KROOT/fgetpriority")
           KRN_REV=$(rev "$KROOT")
-          echo "[.] kernel   : $KRN_REV"
-          echo "[.] KernelSU : $KSU_REV"
-          echo "[.] NoMount  : $NM_REV"
-          echo "[.] fork     : $FORK"
-          if [ -z "$PACK_NAME" ]; then
+          echo "[.] kernel       : $KRN_REV"
+          echo "[.] KernelSU     : $KSU_REV (${KERNELSU_NAME:-KernelSU})"
+          echo "[.] NoMount      : $NM_REV"
+          echo "[.] fgetpriority : $FGP_REV"
+          echo "[.] fork         : $FORK"
+          if [ -z "${PACK_NAME:-}" ]; then
             echo "[!] PACK_NAME is empty"; exit 1
           fi
           if [ ! -f "$PACK_NAME" ]; then

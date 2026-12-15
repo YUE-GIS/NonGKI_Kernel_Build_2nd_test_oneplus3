@@ -9,14 +9,42 @@
 Usage: harden_kernel.py <kernel-root> <defconfig-path-relative-to-root>
 """
 import os
+import re
 import sys
+import zlib
 
 root = sys.argv[1] if len(sys.argv) > 1 else "."
 defconfig = sys.argv[2] if len(sys.argv) > 2 else "arch/arm64/configs/lineageos_oneplus3_defconfig"
+boot_img = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else ""
 
-STOCK_COMPILER = ("Android (6877366 based on r383902b1) clang version 11.0.2 "
-                  "(https://android.googlesource.com/toolchain/llvm-project "
-                  "b397f81060ce6d701042b782172ed13bee898b79)")
+STOCK_COMPILER = os.environ.get(
+    "STOCK_LINUX_COMPILER",
+    "Android (6877366 based on r383902b1) clang version 11.0.2 "
+    "(https://android.googlesource.com/toolchain/llvm-project "
+    "b397f81060ce6d701042b782172ed13bee898b79)",
+)
+
+
+def extract_stock_banner(img_path):
+    """Best-effort extraction of 'Linux version ...' from a boot.img's gzipped kernel."""
+    data = open(img_path, "rb").read()
+    pos = 0
+    banner_re = re.compile(rb"Linux version [^\x00\n]{20,300}")
+    while True:
+        idx = data.find(b"\x1f\x8b\x08", pos)
+        if idx == -1:
+            return None
+        try:
+            d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            raw = d.decompress(data[idx:]) + d.flush()
+        except Exception:
+            pos = idx + 3
+            continue
+        m = banner_re.search(raw)
+        if m:
+            return m.group(0).decode("utf-8", errors="replace").strip()
+        pos = idx + 3
+
 
 # ---------------------------------------------------------------- 1. KSU NOPRINTK
 def_p = os.path.join(root, defconfig)
@@ -67,5 +95,24 @@ elif old in s:
     print("[+] LINUX_COMPILER pinned to stock clang string")
 else:
     raise SystemExit("FAIL: LINUX_COMPILER anchor not found in scripts/mkcompile_h")
+
+# ---------------------------------------------------------------- 3. Stock banner check
+if boot_img and os.path.isfile(boot_img):
+    banner = extract_stock_banner(boot_img)
+    if banner:
+        print("[.] stock boot.img banner: %s" % banner)
+        expected = {
+            "KERNEL_LOCALVERSION": os.environ.get("KERNEL_LOCALVERSION", ""),
+            "KBUILD_BUILD_HOST": os.environ.get("KBUILD_BUILD_HOST", ""),
+            "KBUILD_BUILD_TIMESTAMP": os.environ.get("KBUILD_BUILD_TIMESTAMP", ""),
+            "STOCK_COMPILER": STOCK_COMPILER,
+        }
+        drifted = [k for k, v in expected.items() if v and v not in banner]
+        if drifted:
+            print("[!] WARNING: pinned fingerprint fields not found in stock boot.img: %s" % ", ".join(drifted))
+        else:
+            print("[+] pinned fingerprint matches stock boot.img banner")
+    else:
+        print("[.] could not extract Linux version banner from %s, skip check" % boot_img)
 
 print("OK")

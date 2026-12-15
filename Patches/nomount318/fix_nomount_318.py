@@ -14,13 +14,56 @@ cp = os.path.join(src, "nomount.c")
 h = open(hp, encoding="utf-8").read()
 c = open(cp, encoding="utf-8").read()
 
-# Idempotency: the oneplus3 fork ships these 3.18 edits baked into kernel/src.
-# Skip when already applied; otherwise patch upstream source as before.
-if "oneplus3 auto-patch" in h:
-    print("NoMount 3.18 patch already applied (baked into fork dev), skip.")
-    sys.exit(0)
+def ensure_incremental_shims(h_text, c_text, log):
+    """Apply incremental 3.18 shims idempotently, even on fork trees that
+    already carry the base oneplus3 auto-patch block."""
+    # Linux 4.13 introduced file_write_and_wait_range(); 3.18 only has
+    # filemap_write_and_wait_range(file->f_mapping, start, end).
+    if ("file_write_and_wait_range" in c_text
+            and "nm_compat_file_write_and_wait_range" not in h_text
+            and "#define file_write_and_wait_range" not in h_text):
+        shim = (
+            "/* Linux 3.18: file_write_and_wait_range() was added in 4.13. */\n"
+            "#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 13, 0)\n"
+            "static inline int nm_compat_file_write_and_wait_range(\n"
+            "        struct file *file, loff_t start, loff_t end)\n"
+            "{\n"
+            "    return filemap_write_and_wait_range(file->f_mapping, start, end);\n"
+            "}\n"
+            "#define file_write_and_wait_range(f, s, e) \\\n"
+            "        nm_compat_file_write_and_wait_range((f), (s), (e))\n"
+            "#endif\n"
+        )
+        end_marker = "/* ===== end 3.18 compatibility ===== */"
+        if end_marker in h_text:
+            h_text = h_text.replace(end_marker, shim + end_marker, 1)
+        elif "#include <linux/compat.h>\n" in h_text:
+            h_text = h_text.replace(
+                "#include <linux/compat.h>\n",
+                "#include <linux/compat.h>\n\n" + shim,
+                1,
+            )
+        else:
+            raise SystemExit("PATCH FAILED [file_write_and_wait_range]: no anchor in nomount.h")
+        log.append("file_write_and_wait_range (<4.13 shim)")
+    return h_text, c_text
 
 applied = []
+
+# Idempotency: the oneplus3 fork ships the base 3.18 edits baked into kernel/src.
+# Still run incremental shims so newly merged upstream calls (e.g. file_write_and_wait_range)
+# don't break 3.18 builds before the fork catches up.
+if "oneplus3 auto-patch" in h:
+    h_new, c_new = ensure_incremental_shims(h, c, applied)
+    if applied:
+        open(hp, "w", encoding="utf-8", newline="\n").write(h_new)
+        open(cp, "w", encoding="utf-8", newline="\n").write(c_new)
+        print("NoMount 3.18 base patch already present; applied incremental shims:")
+        for a in applied:
+            print("  -", a)
+    else:
+        print("NoMount 3.18 patch already applied (baked into fork dev), skip.")
+    sys.exit(0)
 
 def sub(text, old, new, tag, count=1):
     n = text.count(old)
@@ -195,6 +238,8 @@ c = sub(c, "static int nm_xattr_get(",
         "static int __maybe_unused nm_xattr_get(", "mark nm_xattr_get maybe_unused")
 c = sub(c, "static int nm_xattr_set(",
         "static int __maybe_unused nm_xattr_set(", "mark nm_xattr_set maybe_unused")
+
+h, c = ensure_incremental_shims(h, c, applied)
 
 open(hp, "w", encoding="utf-8", newline="\n").write(h)
 open(cp, "w", encoding="utf-8", newline="\n").write(c)
